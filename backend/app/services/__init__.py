@@ -20,6 +20,20 @@ from app.services.research_pub import ResearchPubService
 from app.services.annual_report import AnnualReportService
 from app.services.equipment_calib import EquipmentCalibService
 from app.services.standard_reg import StandardRegService
+from app.services.learning_modules import (
+    DeliveryRecordService,
+    ExamBookingService,
+    ExamCredentialService,
+    ExamSessionService,
+    LearnerProfileService,
+    LearningObligationService,
+    MakeupRequestService,
+    PracticeRecordService,
+    StandardAckService,
+    StandardErrataService,
+    StandardVersionService,
+    TrainingNoticeService,
+)
 
 SERVICES: dict[str, BaseModuleService] = {
     "artifact_register": ArtifactRegisterService(),
@@ -40,6 +54,18 @@ SERVICES: dict[str, BaseModuleService] = {
     "annual_report": AnnualReportService(),
     "equipment_calib": EquipmentCalibService(),
     "standard_reg": StandardRegService(),
+    "standard_version": StandardVersionService(),
+    "standard_errata": StandardErrataService(),
+    "standard_ack": StandardAckService(),
+    "learning_obligation": LearningObligationService(),
+    "learner_profile": LearnerProfileService(),
+    "exam_session": ExamSessionService(),
+    "exam_booking": ExamBookingService(),
+    "makeup_request": MakeupRequestService(),
+    "practice_record": PracticeRecordService(),
+    "exam_credential": ExamCredentialService(),
+    "training_notice": TrainingNoticeService(),
+    "delivery_record": DeliveryRecordService(),
 }
 
 

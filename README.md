@@ -11,7 +11,8 @@
 .
 ├── frontend/                 Vue 3 + Vite + TypeScript 前端
 │   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
-│   ├── src/data/modules.ts              18个业务模块配置
+│   ├── src/views/TrainingFlowView.vue   标准学习签收与补考安排工作台
+│   ├── src/data/modules.ts              30个业务模块配置
 │   ├── src/api/              统一请求封装
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
@@ -68,6 +69,55 @@ npm run dev
 | 年度报告 | `annual_report` | 保护年报 | 报告年份、保护项目、完成数量 |
 | 设备校准 | `equipment_calib` | 计量档案 | 设备名称、设备型号、校准参数 |
 | 标准管理 | `standard_reg` | 标准文献 | 标准编号、标准名称、发布机构 |
+| 标准版本 | `standard_version` | 版本快照 | 快照编号、标准编号、版本、条款清单 |
+| 标准勘误 | `standard_errata` | 标准勘误 | 勘误编号、原版本、新版本、受影响工艺、受影响条款 |
+| 学习签收 | `standard_ack` | 学习签收单 | 签收单号、学习者、标准版本、确认条款、纸质签收状态 |
+| 学习义务 | `learning_obligation` | 学习义务 | 义务编号、学习者、应学条款、已确认条款 |
+| 送达记录 | `delivery_record` | 送达记录 | 送达单号、签收单号、送达渠道、送达状态 |
+| 学员档案 | `learner_profile` | 学员档案 | 学习者、班组、原班组、所属工艺 |
+| 考试场次 | `exam_session` | 考试场次 | 场次编号、场次类型、日期、容量、预留新考位 |
+| 考试预约 | `exam_booking` | 考试预约 | 预约编号、学习者、场次编号、是否占位、排队序号 |
+| 补考请求 | `makeup_request` | 补考请求 | 请求编号、学习者、允许场次、已选场次、安排场次 |
+| 实践记录 | `practice_record` | 实践记录 | 实践编号、学习者、实践项目、核验结果 |
+| 考核凭证 | `exam_credential` | 考核凭证 | 凭证编号、学习者、班组、考核项目 |
+| 培训通知 | `training_notice` | 培训通知 | 通知编号、接收人、通知类型、关联场次 |
+
+## 标准学习签收与补考安排
+
+工作台「标准学习签收与补考」页面（`/training-flow`）与 `/api/workflow/*` 端点覆盖以下规则：
+
+- **勘误逐人下发**：发布勘误后，按“受影响工艺 + 尚缺新版本学习证明”逐人下发学习签收，
+  并为每张签收补一条逐人送达记录；重复发布只补登送达，不重复生成签收。
+- **签收幂等**：同一签收重复提交只记一次抵用；只确认部分条款时保留未学义务，
+  旧版本签收的重复提交不会冲销新版本义务。
+- **补训名单**：只列原受影响工艺且尚缺新学习证明的学员，已确认者明确排除。
+- **补考安排**：补考请求允许两场时默认继续占用原场；只有显式选择另一场才释放原场并转入专场，
+  任何时刻同一学员最多一个有效占位。
+- **原场释放**：释放考位时该场第一位等座学员自动转正并收到逐人通知。
+- **回查**：已学条款与签发版本快照一起返回，旧考核凭证按签发时的原班组回查。
+- **报名页**：`/api/workflow/registration/{learner}` 返回本周实际可考场次、原短场可领取状态、
+  占位/等座与通知。
+
+场景基准日默认为 `2026-12-05`，可用 `WORKBENCH_TODAY` 覆盖以回放验收；
+`POST /api/workflow/demo/reset` 可把示例数据复位后重跑整条链路。
+
+### 主要工作流端点
+
+```text
+POST /api/workflow/errata/{id}/publish
+POST /api/workflow/acknowledgments/{id}/submit
+POST /api/workflow/acknowledgments/{id}/paper
+GET  /api/workflow/acknowledgments?learner=乙
+GET  /api/workflow/makeup-candidates
+POST /api/workflow/makeup-candidates/schedule
+GET  /api/workflow/retest-content?learner=乙
+POST /api/workflow/makeup-requests/{id}/arrange
+POST /api/workflow/bookings/{id}/release
+POST /api/workflow/waitlist
+GET  /api/workflow/registration/{learner}
+```
+
+后端回归测试：`cd backend && .venv/bin/python -m unittest discover -s tests`。
 
 ## 约定
 

@@ -15,6 +15,8 @@ class BaseModuleService:
     ACTION_RULES: dict[str, str] = {}
     NEGATIVE_ACTIONS: list[str] = []
     ACTION_HOLD = None
+    # 查询参数别名：前端用 learner/group/version 这类语义参数名也能落到中文字段。
+    FIELD_ALIASES: dict[str, str] = {}
 
     def list_entries(
         self,
@@ -27,10 +29,11 @@ class BaseModuleService:
     ) -> tuple[list[dict[str, Any]], int]:
         rows = list(store.rows(self.MODULE))
         for field, expected in (filters or {}).items():
-            if field in self.LIST_FIELDS:
+            target = self.FIELD_ALIASES.get(field, field)
+            if target in self.LIST_FIELDS:
                 rows = [
                     row for row in rows
-                    if expected.casefold() in str(row.get(field, "")).casefold()
+                    if expected.casefold() in str(row.get(target, "")).casefold()
                 ]
         if keyword and self.LIST_FIELDS:
             field = self.LIST_FIELDS[0]
@@ -67,6 +70,13 @@ class BaseModuleService:
     def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
         with store.edit(self.MODULE):
             return self._run_action(entry_id, action)
+
+    def perform(self, entry_id: int, action: str,
+                values: dict[str, Any] | None = None,
+                remark: str | None = None) -> dict[str, Any]:
+        """统一动作入口；跨模块事务由子类覆盖并返回 {ok, message, entry}。"""
+        entry, message = self.run_action(entry_id, action)
+        return {"ok": entry is not None, "message": message, "entry": entry}
 
     def _run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
         entry = store.find(self.MODULE, entry_id)

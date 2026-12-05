@@ -32,16 +32,28 @@ class Store:
 
     @contextmanager
     def edit(self, module):
+        with self.transaction(module):
+            yield
+
+    @contextmanager
+    def transaction(self, *modules):
+        """在同一个 SQLite 事务里读写多个模块，保证跨模块的状态变更原子提交。
+
+        坐席释放、候补转正、签收幂等这类操作会同时改场次余量、报名状态和通知，
+        必须一次提交；否则中途失败会留下“席位释放了但没人收到通知”的半截数据。
+        """
+        modules = tuple(dict.fromkeys(modules))
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            records = self.read(db, module)
-            token = self.active.set((db, module, records))
+            records = {module: self.read(db, module) for module in modules}
+            token = self.active.set((db, records))
             try:
-                yield
-                db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
-                )
+                yield records
+                for module, rows in records.items():
+                    db.execute(
+                        "UPDATE modules SET records=? WHERE name=?",
+                        (json.dumps(rows, ensure_ascii=False), module),
+                    )
             finally:
                 self.active.reset(token)
 
@@ -55,11 +67,39 @@ class Store:
     def module_names(self):
         return sorted(SEED_ROWS)
 
+    def reset(self, module: str | None = None) -> list[str]:
+        """把指定模块（或全部模块）恢复为示例数据，供演示回放与验收重跑。"""
+        names = [module] if module else list(SEED_ROWS)
+        with closing(self.connect()) as db, db:
+            for name in names:
+                if name not in SEED_ROWS:
+                    raise KeyError(name)
+                db.execute(
+                    "INSERT OR REPLACE INTO modules VALUES (?,?)",
+                    (name, json.dumps(SEED_ROWS[name], ensure_ascii=False)),
+                )
+        return names
+
+    def reset(self, module: str | None = None) -> list[str]:
+        """把指定模块（或全部模块）恢复为示例数据，供演示回放/验收重跑。"""
+        names = [module] if module else list(SEED_ROWS)
+        with closing(self.connect()) as db, db:
+            for name in names:
+                if name not in SEED_ROWS:
+                    raise KeyError(name)
+                db.execute(
+                    "INSERT OR REPLACE INTO modules VALUES (?,?)",
+                    (name, json.dumps(SEED_ROWS[name], ensure_ascii=False)),
+                )
+        return names
+
     def rows(self, module):
         active = self.active.get()
         if active:
-            db, current, records = active
-            return records if module == current else self.read(db, module)
+            db, records = active
+            if module in records:
+                return records[module]
+            return self.read(db, module)
         with closing(self.connect()) as db:
             return self.read(db, module)
 
